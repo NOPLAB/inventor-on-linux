@@ -26,6 +26,7 @@ failure you can fix things and simply rerun - it continues where it stopped.
 Logs: logs/odis-install-<time>/
 """
 import argparse
+import fcntl
 import glob
 import json
 import os
@@ -140,6 +141,10 @@ INSTALLER_SUCCESS = (0, 1641, 3010)  # 1641/3010 = reboot initiated/required
 
 ADIX_META = {"appxmanifest.xml", "appxblockmap.xml", "appxsignature.p7x",
              "[content_types].xml", "registry.dat", "user.dat", "userclasses.dat"}
+
+
+class InstallStateError(RuntimeError):
+    """The resume state could not be read safely."""
 
 
 class Installer:
@@ -294,18 +299,42 @@ class Installer:
 
     def state(self):
         try:
-            with open(self.state_file) as f:
-                return json.load(f)
-        except (OSError, ValueError):
+            with open(self.state_file, encoding="utf-8") as f:
+                state = json.load(f)
+            if not isinstance(state, dict):
+                raise ValueError("expected a JSON object")
+        except FileNotFoundError:
             return {}
+        except ValueError as exc:
+            raise InstallStateError(
+                "Invalid installer state %s: %s. Restore a known-good backup "
+                "of this file before retrying; do not replace it with an empty state."
+                % (self.state_file, exc)) from exc
+        except OSError as exc:
+            raise InstallStateError("Cannot read installer state %s: %s" % (self.state_file, exc)) from exc
+        return state
 
     def mark_done(self, key):
         if self.a.dry_run:
             return
-        st = self.state()
-        st[key] = time.strftime("%Y-%m-%d %H:%M:%S")
-        with open(self.state_file, "w") as f:
-            json.dump(st, f, indent=1)
+        # Lock a stable sibling rather than the inode replaced below.
+        with open(self.state_file + ".lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            st = self.state()
+            st[key] = time.strftime("%Y-%m-%d %H:%M:%S")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False,
+                                             prefix=os.path.basename(self.state_file) + ".tmp-",
+                                             dir=self.prefix) as out:
+                tmp = out.name
+                try:
+                    json.dump(st, out, indent=1)
+                    out.flush()
+                    os.fsync(out.fileno())
+                    out.close()
+                    os.replace(tmp, self.state_file)
+                finally:
+                    if os.path.exists(tmp):
+                        os.unlink(tmp)
 
     # --- package types ------------------------------------------------------
     def do_msi(self, s, logname, media=None):
@@ -595,6 +624,7 @@ class Installer:
         return ok
 
     def main(self):
+        done = self.state()
         img = odis.Image(self.image)
         kind = odis.image_kind(self.image)
         if kind == "update":
@@ -620,7 +650,6 @@ class Installer:
             sys.exit(1)
         self.prepare()
         only = {int(x) for x in self.a.only.split(",")} if self.a.only else None
-        done = self.state()
         self.log("image  %s\nprefix %s\nlogs   %s" % (self.image, self.prefix, self.logdir))
         for n, why in skipped:
             self.log("skip   %s: %s" % (n, why))
@@ -636,7 +665,11 @@ class Installer:
                 self.licensing_service()
             ok = self.install_step(s, "%02d-%s" % (i, s["name"]), img)
             if ok:
-                self.mark_done(key)
+                try:
+                    self.mark_done(key)
+                except (OSError, InstallStateError):
+                    self.stop_licensing_service()
+                    raise
                 self.log("     done in %ds" % (time.time() - t0))
             elif s["ignoreFailure"]:
                 self.log("     failed, but the manifest allows that - continuing")
@@ -772,7 +805,10 @@ def main():
             not os.path.isfile(os.path.join(prefix, ".odis-install-state.json"))):
         sys.exit("refusing to install into %s: it exists and was not made by this installer "
                  "(e.g. a prefix copied from Windows) - move it away or choose another --prefix" % prefix)
-    Installer(a).main()
+    try:
+        Installer(a).main()
+    except InstallStateError as exc:
+        sys.exit(str(exc))
 
 
 if __name__ == "__main__":
