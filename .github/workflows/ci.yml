@@ -10,10 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check shell and Python syntax
+      - name: Check syntax and run unit tests
         run: |
           for script in scripts/*.sh packaging/debian/*.sh tests/shell/*.sh; do bash -n "$script"; done
-          python3 -m compileall -q scripts vendor
+          python3 -m compileall -q scripts vendor tests
+          python3 -m unittest
       - name: Test runtime scripts with fake Wine
         run: bash scripts/test-scripts.sh
   nix:

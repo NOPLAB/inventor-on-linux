@@ -14,7 +14,8 @@ Commands:
   setup-dxvk         Install DXVK into an initialized prefix (close its apps first)
   launch             Start Identity Manager, licensing service and Inventor (default)
   prepare-media DIR  Copy extracted official media and fetch verified payloads
-  install            Install prepared media; accepts --dry-run
+  install            Install prepared media [--dry-run] [--redo] [--from N]
+                     [--only N,M] [--app inventor]
   register-runner    Copy the custom runner into Bottles
   setup-browser      Register the native browser and authentication callback
   setup-fonts        Configure IPAex Japanese fonts in the dedicated prefix

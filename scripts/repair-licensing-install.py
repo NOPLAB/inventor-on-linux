@@ -27,9 +27,13 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 args = SimpleNamespace(image=str(state / "build/install-media"), prefix=str(prefix), lang="ja-JP", dry_run=False)
 installer = module.Installer(args)
-steps, _, missing = module.odis.plan(module.odis.Image(args.image), ["inventor"], "ja-JP")
-if missing or not installer.finish_licensing():
-    raise SystemExit("Licensing service installation repair failed")
-step = next(s for s in steps if s["name"].lower() == "adsklicensing")
-installer.mark_done(step["manifest"])
+try:
+    installer.state()  # Fail before changing the prefix if the resume state is corrupt.
+    steps, _, missing = module.odis.plan(module.odis.Image(args.image), ["inventor"], "ja-JP")
+    if missing or not installer.finish_licensing():
+        raise SystemExit("Licensing service installation repair failed")
+    step = next(s for s in steps if s["name"].lower() == "adsklicensing")
+    installer.mark_done(step["manifest"])
+except module.InstallStateError as exc:
+    raise SystemExit(str(exc)) from exc
 print("Applied documented Wine service-timeout repair; subsequent MSI steps start the real service executable.")

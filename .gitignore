@@ -2,6 +2,7 @@
 /build/
 /logs/
 /test-prefix/
+/.work/
 __pycache__/
 *.pyc
 
