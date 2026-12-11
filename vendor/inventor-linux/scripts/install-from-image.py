@@ -687,34 +687,48 @@ class Installer:
         return found[-1].split(os.sep)[-3][-4:] if found else None
 
     def restore_originals(self):
-        """Put back what finish-install.sh moved aside (disabled add-ins,
-        InteractiveTutorial, the CER reporter). An update patches the files
-        in place; a file that isn't where the MSI put it can't be patched
-        (PatchFiles 1603) - and Wine's rollback then leaves Inventor
-        unregistered. Run finish-install.sh again after the update."""
+        """Restore disabled originals so MSPs can patch them in place."""
         if self.a.dry_run:
             return
         year = os.environ.get("INV_YEAR") or self.installed_release() or "2026"
         inv = os.path.join(self.c, "Program Files", "Autodesk", "Inventor " + year)
-        off = os.path.join(inv, "Addins.disabled")
+        bin_dir = os.path.join(inv, "Bin")
         moved = []
-        if os.path.isdir(off):
-            for f in os.listdir(off):
-                if f.lower().endswith(".addin"):
-                    shutil.move(os.path.join(off, f), os.path.join(inv, "Bin", "Addins", f))
-                    moved.append(f)
-            for f, sub in (("InteractiveTutorial.dll", ""), ("InteractiveTutorial.resources.dll", "en-US")):
-                src = os.path.join(off, "libs", f)
-                if os.path.isfile(src):
-                    shutil.move(src, os.path.join(inv, "Bin", sub, f))
-                    moved.append(f)
-        cer = os.path.join(inv, "Bin", "CER", "senddmp.exe")
-        if os.path.isfile(cer + ".disabled") and not os.path.exists(cer):
-            os.rename(cer + ".disabled", cer)
-            moved.append("senddmp.exe")
+
+        def restore(src, relative):
+            if not os.path.isfile(src):
+                return
+            dest = os.path.join(bin_dir, relative)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            try:
+                # These are files in the same prefix. Linking before unlinking
+                # guarantees an existing destination is never overwritten.
+                os.link(src, dest, follow_symlinks=False)
+            except FileExistsError:
+                self.log("not restoring %s: %s already exists; backup kept" % (src, dest))
+                return
+            os.unlink(src)
+            moved.append(relative)
+
+        # This repository's disable-addins layout, including flat SharedViews.
+        local_off = os.path.join(bin_dir, "Addins-disabled")
+        legacy_off = os.path.join(inv, "Addins.disabled")
+        for folder in (os.path.join(local_off, "Addins"), local_off, legacy_off):
+            if os.path.isdir(folder):
+                for f in sorted(os.listdir(folder)):
+                    if f.lower().endswith(".addin"):
+                        restore(os.path.join(folder, f), os.path.join("Addins", f))
+        for relative in ("InteractiveTutorial.dll", "en-US/InteractiveTutorial.resources.dll",
+                         "ja-JP/InteractiveTutorial.resources.dll"):
+            restore(os.path.join(local_off, relative), relative)
+        # Upstream stored just the English tutorial resources in libs/.
+        for relative in ("InteractiveTutorial.dll", "en-US/InteractiveTutorial.resources.dll"):
+            restore(os.path.join(legacy_off, "libs", os.path.basename(relative)), relative)
+        cer = "CER/senddmp.exe"
+        restore(os.path.join(bin_dir, cer + ".disabled"), cer)
         if moved:
             self.log("restored for the update: %s" % ", ".join(moved))
-            self.log("run finish-install.sh again afterwards (it disables them again)")
+            self.log("run inventor-on-linux disable-addins again after a successful update, if needed")
 
     # Autodesk MSIs register the product with the licensing service through
     # custom actions (licIsSvcUpgraded, licMarkInstall ...), which talk to the
