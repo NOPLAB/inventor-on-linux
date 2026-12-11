@@ -107,7 +107,7 @@ VC runtime repair uses Microsoft VC++ 14.50.35719 from the installation cache an
 
 `launch` starts Identity Manager and the real Autodesk Licensing Service, then Inventor. It creates the RealDWG initialization XML if missing. Set `INVENTOR_WINE_USER` if the Windows profile name differs from your Linux username.
 
-`setup-browser` registers Linux handlers for `adskidmgr:` and `adsk.idmgr:` and configures WineBrowser in the selected prefix. Choose Autodesk ID sign-in, authenticate in the native browser, and allow the browser to open the callback. Run `setup-browser` again after moving the source tree or updating the Nix package so the desktop entry uses the current path. Callback URIs and authentication codes are not written to the callback log.
+`setup-browser` registers Linux handlers for `adskidmgr:` and `adsk.idmgr:` and configures WineBrowser in the selected prefix. Choose Autodesk ID sign-in, authenticate in the native browser, and allow the browser to open the callback. Run `setup-browser` again after moving the source tree or updating the Nix package so the desktop entry uses the current path. The callback uses the prefix and Wine runner of the active launch, even when you override them at launch time. With no active launch, it uses the configured prefix and runner. If multiple launches are active, close the other instances before retrying sign-in. Callback URIs and authentication codes are not written to the callback log.
 
 The default browser is Firefox when available, otherwise `xdg-open`. `INVENTOR_BROWSER` selects another executable without command-line arguments. Authentication and licensing are handled by Autodesk's software.
 

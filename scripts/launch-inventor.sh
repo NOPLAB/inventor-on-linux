@@ -2,7 +2,26 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-export WINEPREFIX="$INVENTOR_PREFIX"
+WINEPREFIX=$(canonical_path "$WINEPREFIX")
+INVENTOR_RUNNER=$(canonical_path "$INVENTOR_RUNNER")
+INVENTOR_PREFIX=$WINEPREFIX
+launch_session='' inventor_pid=''
+# Called by the EXIT trap.
+# shellcheck disable=SC2329
+cleanup_launch() {
+  if [[ -n $launch_session ]]; then
+    [[ ! -e $launch_session/active ]] || unlink -- "$launch_session/active"
+    [[ ! -e $launch_session/.pending ]] || unlink -- "$launch_session/.pending"
+    rmdir -- "$launch_session"
+  fi
+  if [[ -n $inventor_pid ]]; then
+    kill "$inventor_pid" 2>/dev/null || :
+    wait "$inventor_pid" 2>/dev/null || :
+  fi
+}
+trap 'cleanup_launch' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 export INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1
 export WINEDEBUG="${WINEDEBUG:--all}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}msquic=;dxgi,d3d11,d3d12,d3d12core=n,b"
@@ -27,4 +46,10 @@ test -n "$licensing" || { echo 'Autodesk Licensing Service not installed.' >&2; 
 "$wine" "$licensing" > "$state_dir/logs/licensing-runtime.log" 2>&1 &
 sleep 5
 cd "$WINEPREFIX/drive_c/Program Files/Autodesk/Inventor 2027/Bin"
-exec "$wine" 'C:\Program Files\Autodesk\Inventor 2027\Bin\Inventor.exe' "$@"
+publish_launch_session || { echo 'Could not publish the Inventor launch session.' >&2; exit 1; }
+"$wine" 'C:\Program Files\Autodesk\Inventor 2027\Bin\Inventor.exe' "$@" &
+inventor_pid=$!
+status=0
+wait "$inventor_pid" || status=$?
+inventor_pid=
+exit "$status"

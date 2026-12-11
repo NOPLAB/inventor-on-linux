@@ -19,6 +19,81 @@ if test -z "${XAUTHORITY:-}"; then
     if test -f "$candidate"; then export XAUTHORITY="$candidate"; break; fi
   done
 fi
+# Use the per-user runtime directory when available. Never use a shared /tmp
+# path for callback routing. The cache fallback can outlive a boot.
+private_session_dir() {
+  local runtime=${XDG_RUNTIME_DIR:-/run/user/$UID} base dir
+  if [[ $runtime = /* && -d $runtime && -O $runtime ]]; then
+    base=$runtime
+  else
+    base=${XDG_CACHE_HOME:-$HOME/.cache}
+    [[ $base = /* ]] || base=$HOME/.cache
+  fi
+  dir=$base/inventor-on-linux
+  (umask 077; mkdir -p -- "$dir") || return 1
+  [[ ! -L $dir && -d $dir && -O $dir && $(stat -c '%a' -- "$dir") == 700 ]] || {
+    echo 'Inventor session directory must be user-owned and private (0700).' >&2
+    return 1
+  }
+  printf '%s\n' "$dir"
+}
+
+# /proc start time distinguishes a stale record from a reused PID. The boot
+# ID handles the same PID/start-time combination after a reboot.
+process_start() {
+  local stat
+  local -a fields
+  [[ $1 =~ ^[1-9][0-9]*$ && -O /proc/$1 ]] || return 1
+  { IFS= read -r stat < "/proc/$1/stat"; } 2>/dev/null || return 1
+  read -r -a fields <<< "${stat##*) }"
+  [[ ${fields[0]:-} != Z && -n ${fields[19]:-} ]] || return 1
+  printf '%s\n' "${fields[19]}"
+}
+
+canonical_path() {
+  # Preserve embedded/trailing newlines during realpath, then reject them:
+  # session records are line-oriented and must not be ambiguous.
+  local path
+  IFS= read -r -d '' path < <(realpath -mz -- "$1") || return 1
+  [[ $path != *$'\n'* ]] || { echo 'Inventor paths must not contain newlines.' >&2; return 1; }
+  printf '%s\n' "$path"
+}
+
+publish_launch_session() {
+  local dir start boot
+  dir=$(private_session_dir) || return 1
+  start=$(process_start "$$") || return 1
+  boot=$(</proc/sys/kernel/random/boot_id)
+  launch_session=$(mktemp -d -- "$dir/session.XXXXXXXXXX") || return 1
+  printf '%s\n' "$$" "$start" "$boot" "$WINEPREFIX" "$INVENTOR_RUNNER" > "$launch_session/.pending" &&
+    mv -T -- "$launch_session/.pending" "$launch_session/active"
+}
+
+# 0 = selected, 1 = none, 2 = ambiguous, 3 = cannot read the registry.
+select_launch_session() {
+  local dir path record boot start
+  local -a fields
+  dir=$(private_session_dir) || return 3
+  boot=$(</proc/sys/kernel/random/boot_id)
+  local count=0
+  for path in "$dir"/session.*; do
+    record=$path/active
+    [[ ! -L $path && ! -L $record && -f $record && -O $record ]] || continue
+    { mapfile -t fields < "$record"; } 2>/dev/null || continue
+    [[ ${#fields[@]} == 5 && ${fields[2]} == "$boot" ]] || continue
+    start=$(process_start "${fields[0]}") || continue
+    [[ $start == "${fields[1]}" && ${fields[3]} = /* && ${fields[4]} = /* ]] || continue
+    count=$((count + 1))
+    (( count == 1 )) || return 2
+    # Read by the callback after this helper succeeds.
+    # shellcheck disable=SC2034
+    session_prefix=${fields[3]}
+    # shellcheck disable=SC2034
+    session_runner=${fields[4]}
+  done
+  (( count == 1 ))
+}
+
 identity_exe() {
   local root="$WINEPREFIX/drive_c/Program Files/Autodesk/AdskIdentityManager"
   if test -f "$root/Current/AdskIdentityManager.exe"; then
