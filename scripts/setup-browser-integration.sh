@@ -4,7 +4,12 @@ set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
 # Desktop Exec has its own quoting rules. Refuse ambiguous paths rather than
 # interpolating shell syntax into a URI handler.
-case "$project_dir" in *[\"\`\$\\%]*) echo 'Move the project to a path without quotes, backticks, $, backslashes or %.' >&2; exit 2 ;; esac
+if [[ $project_dir = *[\"\`\$\\%]* || $project_dir =~ [[:cntrl:]] ]]; then
+  echo 'Move the project to a path without quotes, backticks, $, backslashes, % or control characters.' >&2
+  exit 2
+fi
+# Do not bake the setup prefix/runner into Exec: the handler resolves the
+# live launcher session (or falls back to the user's configuration).
 for command in xdg-mime update-desktop-database; do
   command -v "$command" >/dev/null || { echo "Missing command: $command" >&2; exit 1; }
 done

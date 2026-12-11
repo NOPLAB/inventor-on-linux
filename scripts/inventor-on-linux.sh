@@ -40,7 +40,11 @@ HELP
   register-runner) exec "$project_dir/scripts/register-bottles-runner.sh" "$@";;
   setup-browser) exec "$project_dir/scripts/setup-browser-integration.sh" "$@";;
   setup-fonts) exec "$project_dir/scripts/setup-japanese-fonts.sh" "$@";;
-  disable-addins) exec "$project_dir/scripts/disable-sharedviews.sh" "$@";;
+  disable-addins)
+    # The worker is shared with installer workflows; only the public CLI
+    # entry point takes this lock, leaving installer orchestration unchanged.
+    lock_prefix "$WINEPREFIX"
+    exec "$project_dir/scripts/disable-sharedviews.sh" "$@";;
   repair-vc-runtime) exec "$project_dir/scripts/repair-vc-runtime.sh" "$@";;
   restore-prefix) exec "$project_dir/scripts/restore-prefix.sh" "$@";;
   repair-licensing)

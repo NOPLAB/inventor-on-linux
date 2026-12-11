@@ -115,38 +115,12 @@
         done
         ln -s ${base}/include "$out/include"
         rm "$out/bin/wine"
-        cat > "$out/bin/wine" <<EOF
-        #!${pkgs.runtimeShell}
-        if test "\''${1:-}" = --version || test "\''${1:-}" = --help; then
-          exec $out/runtime/bin/wine "\$@"
-        fi
-        : "\''${WINEPREFIX:?Set WINEPREFIX to a dedicated initialized Inventor prefix}"
-        if ! test -d "\$WINEPREFIX/drive_c/windows/system32"; then
-          echo 'Initialize the dedicated prefix with stock Wine before using this runner.' >&2
-          exit 2
-        fi
-        for pair in x86_64-windows:system32 i386-windows:syswow64; do
-          arch=\''${pair%%:*}
-          directory=\$WINEPREFIX/drive_c/windows/\''${pair#*:}
-          test -d "\$directory" || continue
-          target=\$directory/wintrust.dll
-          if ! test -e "\$target.inventor-unsafe-original"; then
-            if test -e "\$target"; then
-              ${pkgs.coreutils}/bin/cp -L "\$target" "\$target.inventor-unsafe-original"
-            else
-              ${pkgs.coreutils}/bin/cp -L "${base}/lib/wine/\$arch/wintrust.dll" "\$target.inventor-unsafe-original"
-            fi
-          fi
-          if ! ${pkgs.diffutils}/bin/cmp -s "$out/lib/wine/\$arch/wintrust.dll" "\$target"; then
-            ${pkgs.coreutils}/bin/cp --remove-destination "$out/lib/wine/\$arch/wintrust.dll" "\$target"
-          fi
-        done
-        if test -n "\''${DISPLAY:-}" && test "\''${INVENTOR_WINDOW_SHAPE_FIX:-1}" != 0; then
-          ${pkgs.util-linux}/bin/setsid -f "$out/bin/inventor-window-shape" >> "\$WINEPREFIX/.inventor-window-shape.log" 2>&1
-        fi
-        export WINEDLLOVERRIDES="\''${WINEDLLOVERRIDES:+\$WINEDLLOVERRIDES;}wintrust=n"
-        exec $out/runtime/bin/wine "\$@"
-        EOF
+        # Generate the same fail-closed wrapper used in the Debian package.
+        substitute ${./packaging/debian/wine-wrapper.sh} "$out/bin/wine" \
+          --replace-fail '#!/usr/bin/env bash' '#!${pkgs.runtimeShell}' \
+          --replace-fail 'runner=/opt/inventor-on-linux/runner' \
+            "runner=$out\n        export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.diffutils pkgs.util-linux ]}:\$PATH" \
+          --replace-fail 'base=/opt/inventor-on-linux/base' 'base=${base}'
         chmod +x "$out/bin/wine"
         mkdir -p "$out/runtime/bin" "$out/runtime/lib/wine"
         cp ${base}/bin/wine "$out/runtime/bin/wine"

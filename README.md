@@ -105,15 +105,17 @@ VC runtime repair uses Microsoft VC++ 14.50.35719 from the installation cache an
 
 ## Sign in and launch
 
-`launch` starts Identity Manager and the real Autodesk Licensing Service, then Inventor. It creates the RealDWG initialization XML if missing. Set `INVENTOR_WINE_USER` if the Windows profile name differs from your Linux username.
+`launch` checks that both Autodesk background services are installed and waits for the Licensing Service's local endpoint before starting Inventor. The default wait is 30 seconds; set `INVENTOR_LICENSING_TIMEOUT` to 1–120 seconds to override it. The launcher creates the RealDWG initialization XML if missing. Set `INVENTOR_WINE_USER` if the Windows profile name differs from your Linux username.
 
-`setup-browser` registers Linux handlers for `adskidmgr:` and `adsk.idmgr:` and configures WineBrowser in the selected prefix. Choose Autodesk ID sign-in, authenticate in the native browser, and allow the browser to open the callback. Run `setup-browser` again after moving the source tree or updating the Nix package so the desktop entry uses the current path. Callback URIs and authentication codes are not written to the callback log.
+Pass local files as arguments to `launch`, for example `inventor-on-linux launch './My Part.ipt'`. Existing files are resolved relative to the calling directory and converted to Windows paths by the selected Wine runner. Close Inventor before running `init-prefix`, `setup-dxvk`, `disable-addins`, `repair-vc-runtime`, or `restore-prefix` on the same prefix; these commands and other launches refuse a busy prefix.
+
+`setup-browser` registers Linux handlers for `adskidmgr:` and `adsk.idmgr:` and configures WineBrowser in the selected prefix. Choose Autodesk ID sign-in, authenticate in the native browser, and allow the browser to open the callback. Run `setup-browser` again after moving the source tree or updating the Nix package so the desktop entry uses the current path. The callback uses the prefix and Wine runner of the active launch, even when you override them at launch time. With no active launch, it uses the configured prefix and runner. If multiple launches are active, close the other instances before retrying sign-in. Callback URIs and authentication codes are not written to the callback log.
 
 The default browser is Firefox when available, otherwise `xdg-open`. `INVENTOR_BROWSER` selects another executable without command-line arguments. Authentication and licensing are handled by Autodesk's software.
 
 ## Compatibility changes and limitations
 
-- **WinVerifyTrust:** BLOB verification is treated as successful. The toolkit sets `INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1` to retain normal file verification errors. **Removing this variable also turns normal file verification failures into success. This weakens signature verification; use a dedicated prefix.** Patched DLLs are copied into the prefix and remain there after exit.
+- **WinVerifyTrust:** BLOB verification is treated as successful. The toolkit sets `INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1` to retain normal file verification errors. **Removing this variable also turns normal file verification failures into success. This weakens signature verification; use a dedicated prefix.** Patched DLLs are copied into the prefix and remain there after exit. Wine does not start if the wrapper cannot back up or install the DLLs.
 - **comctl32:** keeps Inventor's dark status bar background on themed v6 controls without changing classic background painting.
 - **ntdll / rpcrt4 / combase:** compatibility fixes for activation contexts and COM stubs.
 - **oleaut32:** preserves encoded array pointees without leaking descriptors, and reads full 32-bit type description offsets. This fixes type library metadata used by Design Accelerator and stress analysis.
