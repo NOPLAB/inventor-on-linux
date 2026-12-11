@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-WINEPREFIX=$(canonical_path "$WINEPREFIX")
 INVENTOR_RUNNER=$(canonical_path "$INVENTOR_RUNNER")
-INVENTOR_PREFIX=$WINEPREFIX
-launch_session='' inventor_pid=''
+lock_prefix "$WINEPREFIX"
+launch_session='' inventor_pid='' identity_pid='' licensing_pid='' readiness_pid=''
 # Called by the EXIT trap.
 # shellcheck disable=SC2329
 cleanup_launch() {
@@ -14,10 +13,13 @@ cleanup_launch() {
     [[ ! -e $launch_session/.pending ]] || unlink -- "$launch_session/.pending"
     rmdir -- "$launch_session"
   fi
-  if [[ -n $inventor_pid ]]; then
-    kill "$inventor_pid" 2>/dev/null || :
-    wait "$inventor_pid" 2>/dev/null || :
-  fi
+  local pid
+  for pid in "$inventor_pid" "$readiness_pid" "$identity_pid" "$licensing_pid"; do
+    if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || :; fi
+  done
+  for pid in "$inventor_pid" "$readiness_pid" "$identity_pid" "$licensing_pid"; do
+    if [[ -n $pid ]]; then wait "$pid" 2>/dev/null || :; fi
+  done
 }
 trap 'cleanup_launch' EXIT
 trap 'exit 130' INT
@@ -25,29 +27,73 @@ trap 'exit 143' TERM
 export INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1
 export WINEDEBUG="${WINEDEBUG:--all}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}msquic=;dxgi,d3d11,d3d12,d3d12core=n,b"
-if test -z "${XAUTHORITY:-}"; then
-  for candidate in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/xauth_*; do
-    if test -f "$candidate"; then export XAUTHORITY="$candidate"; break; fi
-  done
-fi
 wine="$INVENTOR_RUNNER/bin/wine"
+[[ -x $wine ]] || { printf 'Wine runner not found: %s\n' "$wine" >&2; exit 1; }
+if ! identity=$(identity_exe) || [[ ! -f $identity ]]; then
+  echo 'Identity Manager not installed. Check AdskIdentityManager in the selected prefix.' >&2
+  exit 1
+fi
+if ! licensing=$(licensing_exe) || [[ ! -f $licensing ]]; then
+  echo 'Autodesk Licensing Service not installed. Check AdskLicensing in the selected prefix.' >&2
+  exit 1
+fi
+bin="$WINEPREFIX/drive_c/Program Files/Autodesk/Inventor 2027/Bin"
+[[ -f $bin/Inventor.exe ]] || { echo 'Inventor 2027 not installed in the selected prefix.' >&2; exit 1; }
+timeout=${INVENTOR_LICENSING_TIMEOUT:-30}
+if ! [[ $timeout =~ ^[1-9][0-9]{0,2}$ ]] || (( timeout > 120 )); then
+  echo 'INVENTOR_LICENSING_TIMEOUT must be an integer from 1 to 120 seconds.' >&2
+  exit 2
+fi
+python=${INVENTOR_MEDIA_TOOLS:+$INVENTOR_MEDIA_TOOLS/bin/}python3
+command -v "$python" >/dev/null || { echo 'Python 3 is needed to wait for Autodesk Licensing Service.' >&2; exit 1; }
+
+# Resolve local files relative to the caller, not Inventor's Bin directory.
+# Run winepath through the selected loader, not another Wine on PATH.
+args=()
+for arg in "$@"; do
+  if [[ -f $arg ]]; then
+    path=$(canonical_path "$arg")
+    if ! converted=$("$wine" winepath -w "$path" {prefix_lock_fd}>&-) || [[ -z $converted ]]; then
+      printf 'winepath could not convert: %s\n' "$path" >&2
+      exit 1
+    fi
+    args+=("${converted%$'\r'}")
+  elif [[ $arg = [/-]* || $arg = [a-zA-Z]:* || $arg = \\* || -z $arg ]]; then
+    args+=("$arg")
+  else
+    path=$(canonical_path "$arg")
+    args+=("$path")
+  fi
+done
 mkdir -p "$state_dir/logs"
 # Inventor may not create this profile setting under Wine (startup error 82).
-realdwg_settings="$WINEPREFIX/drive_c/users/${INVENTOR_WINE_USER:-$USER}/AppData/Roaming/Autodesk/Inventor 2027/RealDWGSettings.xml"
+wine_user=${INVENTOR_WINE_USER:-${USER:-}}
+if [[ -z $wine_user ]]; then wine_user=$(id -un); fi
+realdwg_settings="$WINEPREFIX/drive_c/users/$wine_user/AppData/Roaming/Autodesk/Inventor 2027/RealDWGSettings.xml"
 if ! test -e "$realdwg_settings" && test -d "$WINEPREFIX/drive_c/Program Files/Common Files/Autodesk Shared/RealDWG Shared 2027"; then
   mkdir -p "$(dirname "$realdwg_settings")"
   { printf '\xff\xfe'; printf '%s\r\n' '<?xml version="1.0" encoding="utf-16" standalone="no" ?>' '<RealDWGSettings InstallDirectory="C:\Program Files\Common Files\Autodesk Shared\RealDWG Shared 2027"></RealDWGSettings>' | iconv -f UTF-8 -t UTF-16LE; } > "$realdwg_settings"
 fi
-identity=$(identity_exe)
-test -n "$identity" || { echo 'Identity Manager not installed.' >&2; exit 1; }
-"$wine" "$identity" > "$state_dir/logs/identity-runtime.log" 2>&1 &
-licensing=$(find "$WINEPREFIX/drive_c/Program Files (x86)/Common Files/Autodesk Shared/AdskLicensing" -path '*/AdskLicensingService/AdskLicensingService.exe' -type f | sort -V | tail -1)
-test -n "$licensing" || { echo 'Autodesk Licensing Service not installed.' >&2; exit 1; }
-"$wine" "$licensing" > "$state_dir/logs/licensing-runtime.log" 2>&1 &
-sleep 5
-cd "$WINEPREFIX/drive_c/Program Files/Autodesk/Inventor 2027/Bin"
 publish_launch_session || { echo 'Could not publish the Inventor launch session.' >&2; exit 1; }
-"$wine" 'C:\Program Files\Autodesk\Inventor 2027\Bin\Inventor.exe' "$@" &
+started=$(date +%s%N)
+# Don't pass the lock fd to Wine: its wineserver and helpers may outlive us.
+"$wine" "$identity" {prefix_lock_fd}>&- > "$state_dir/logs/identity-runtime.log" 2>&1 &
+identity_pid=$!
+"$wine" "$licensing" {prefix_lock_fd}>&- > "$state_dir/logs/licensing-runtime.log" 2>&1 &
+licensing_pid=$!
+data="$WINEPREFIX/drive_c/ProgramData/Autodesk/AdskLicensingService/AdskLicensingService.data"
+"$python" "$project_dir/scripts/wait-licensing.py" "$data" "$started" "$identity_pid" "$licensing_pid" "$timeout" {prefix_lock_fd}>&- &
+readiness_pid=$!
+status=0
+wait "$readiness_pid" || status=$?
+readiness_pid=''
+if (( status != 0 )); then
+  printf 'Inventor startup failed; see the runtime logs in %s/logs.\n' "$state_dir" >&2
+  exit "$status"
+fi
+
+cd -- "$bin"
+"$wine" 'C:\Program Files\Autodesk\Inventor 2027\Bin\Inventor.exe' "${args[@]}" {prefix_lock_fd}>&- &
 inventor_pid=$!
 status=0
 wait "$inventor_pid" || status=$?

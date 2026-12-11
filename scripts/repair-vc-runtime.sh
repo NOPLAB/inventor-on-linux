@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-prefix=$INVENTOR_PREFIX
+lock_prefix "$WINEPREFIX"
+prefix=$WINEPREFIX
 seven=$(media_tools)/bin/7zz
 cache="$prefix/drive_c/ProgramData/Package Cache"
 backup="$state_dir/build/vc-runtime-before-mesh-repair"

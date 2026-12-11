@@ -105,7 +105,9 @@ VC runtime repair uses Microsoft VC++ 14.50.35719 from the installation cache an
 
 ## Sign in and launch
 
-`launch` starts Identity Manager and the real Autodesk Licensing Service, then Inventor. It creates the RealDWG initialization XML if missing. Set `INVENTOR_WINE_USER` if the Windows profile name differs from your Linux username.
+`launch` checks that both Autodesk background services are installed and waits for the Licensing Service's local endpoint before starting Inventor. The default wait is 30 seconds; set `INVENTOR_LICENSING_TIMEOUT` to 1–120 seconds to override it. The launcher creates the RealDWG initialization XML if missing. Set `INVENTOR_WINE_USER` if the Windows profile name differs from your Linux username.
+
+Pass local files as arguments to `launch`, for example `inventor-on-linux launch './My Part.ipt'`. Existing files are resolved relative to the calling directory and converted to Windows paths by the selected Wine runner. Close Inventor before running `init-prefix`, `setup-dxvk`, `disable-addins`, `repair-vc-runtime`, or `restore-prefix` on the same prefix; these commands and other launches refuse a busy prefix.
 
 `setup-browser` registers Linux handlers for `adskidmgr:` and `adsk.idmgr:` and configures WineBrowser in the selected prefix. Choose Autodesk ID sign-in, authenticate in the native browser, and allow the browser to open the callback. Run `setup-browser` again after moving the source tree or updating the Nix package so the desktop entry uses the current path. The callback uses the prefix and Wine runner of the active launch, even when you override them at launch time. With no active launch, it uses the configured prefix and runner. If multiple launches are active, close the other instances before retrying sign-in. Callback URIs and authentication codes are not written to the callback log.
 

@@ -3,10 +3,6 @@
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
 export WINEPREFIX="$INVENTOR_PREFIX" WINEDEBUG=-all
-for candidate in "/run/user/$UID"/xauth_*; do
-  if test -f "$candidate"; then export XAUTHORITY="$candidate"; break; fi
-done
-wine="$INVENTOR_RUNNER/bin/wine"
 font_dir=${INVENTOR_FONTS:-}
 if test -z "$font_dir"; then font_dir=$(nix build "$project_dir#fonts" --no-link --print-out-paths); fi
 cp "$font_dir/share/fonts/truetype/ipaexg.ttf" "$font_dir/share/fonts/truetype/ipaexm.ttf" "$WINEPREFIX/drive_c/windows/Fonts/"

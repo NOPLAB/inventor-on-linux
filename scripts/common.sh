@@ -14,9 +14,11 @@ export WINEPREFIX="$INVENTOR_PREFIX"
 export INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1
 export INVENTOR_RUNNER="${INVENTOR_RUNNER:-$project_dir/result}"
 wine="$INVENTOR_RUNNER/bin/wine"
-if test -z "${XAUTHORITY:-}"; then
-  for candidate in "${XDG_RUNTIME_DIR:-/run/user/$UID}"/xauth_*; do
-    if test -f "$candidate"; then export XAUTHORITY="$candidate"; break; fi
+if ! test -r "${XAUTHORITY:-}" || ! test -f "${XAUTHORITY:-}"; then
+  runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+  [[ $runtime = /* ]] || runtime=/run/user/$UID
+  for candidate in "$runtime"/xauth_*; do
+    if [[ -r $candidate && -f $candidate ]]; then export XAUTHORITY="$candidate"; break; fi
   done
 fi
 # Use the per-user runtime directory when available. Never use a shared /tmp
@@ -94,12 +96,50 @@ select_launch_session() {
   (( count == 1 ))
 }
 
+# The inode is shared by all local entry points, even when a symlink or a
+# different XDG configuration names the same prefix. Never unlink the lock:
+# another process may already have it open. Keep the fd in the caller.
+lock_prefix() {
+  local path=$1 lock
+  [[ $path = /* ]] || { echo 'Use an absolute Wine prefix path.' >&2; return 2; }
+  WINEPREFIX=$(canonical_path "$path") || return 1
+  INVENTOR_PREFIX=$WINEPREFIX
+  [[ -d $WINEPREFIX ]] || { printf 'Wine prefix does not exist: %s\n' "$WINEPREFIX" >&2; return 1; }
+  lock=$WINEPREFIX/.inventor-on-linux.lock
+  command -v flock >/dev/null || { echo 'Missing command: flock' >&2; return 1; }
+  if [[ -L $lock ]] || ! exec {prefix_lock_fd}>>"$lock"; then
+    printf 'Cannot open Wine prefix lock: %s\n' "$lock" >&2
+    return 1
+  fi
+  local status=0
+  flock -en -E 75 "$prefix_lock_fd" || status=$?
+  case $status in
+    0) return 0;;
+    75) printf 'Wine prefix is busy: %s\n' "$WINEPREFIX" >&2;;
+    *) printf 'Cannot lock Wine prefix: %s\n' "$WINEPREFIX" >&2;;
+  esac
+  exec {prefix_lock_fd}>&-
+  return "$status"
+}
+
 identity_exe() {
   local root="$WINEPREFIX/drive_c/Program Files/Autodesk/AdskIdentityManager"
-  if test -f "$root/Current/AdskIdentityManager.exe"; then
+  if [[ -f $root/Current/AdskIdentityManager.exe ]]; then
     printf '%s\n' "$root/Current/AdskIdentityManager.exe"
-  else
+  elif [[ -d $root ]]; then
     find "$root" -mindepth 2 -maxdepth 2 -name AdskIdentityManager.exe -type f | sort -V | tail -1
+  else
+    return 1
+  fi
+}
+licensing_exe() {
+  local root="$WINEPREFIX/drive_c/Program Files (x86)/Common Files/Autodesk Shared/AdskLicensing"
+  if [[ -f $root/Current/AdskLicensingService/AdskLicensingService.exe ]]; then
+    printf '%s\n' "$root/Current/AdskLicensingService/AdskLicensingService.exe"
+  elif [[ -d $root ]]; then
+    find "$root" -path '*/AdskLicensingService/AdskLicensingService.exe' -type f | sort -V | tail -1
+  else
+    return 1
   fi
 }
 media_tools() {
