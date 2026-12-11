@@ -13,7 +13,9 @@ The two oleaut32-typedesc patches are from the same upstream commit and license.
 
 The locally authored `wintrust-bypass-verification.patch` and
 `msxml3-nodemap-return-inserted.patch` also modify Wine and are distributed under
-LGPL-2.1-or-later. The project root's MIT license does not apply to these patches.
+LGPL-2.1-or-later. The MSXML patch is local (not from winum) and valid for
+both `git apply` and GNU `patch`. The project root's MIT license does not
+apply to the Wine patches.
 
 All patches are applied against Wine Staging 11.8 by the Nix derivations in
 `flake.nix`. The locked Nixpkgs source supplies the original Wine sources, staging
