@@ -1,6 +1,10 @@
+Subject: msxml3: Return the inserted NamedNodeMap item.
+Origin: NOPLAB/inventor-on-linux (local patch; no winum equivalent).
+SPDX-License-Identifier: LGPL-2.1-or-later
+
 --- a/dlls/msxml3/nodemap.c
 +++ b/dlls/msxml3/nodemap.c
-@@ -179,11 +179,23 @@
+@@ -179,10 +179,22 @@
  static HRESULT WINAPI xmlnodemap_setNamedItem(IXMLDOMNamedNodeMap *iface, IXMLDOMNode *newItem, IXMLDOMNode **namedItem)
  {
      xmlnodemap *map = impl_from_IXMLDOMNamedNodeMap(iface);
