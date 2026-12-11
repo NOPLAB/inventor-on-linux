@@ -115,7 +115,7 @@ The default browser is Firefox when available, otherwise `xdg-open`. `INVENTOR_B
 
 ## Compatibility changes and limitations
 
-- **WinVerifyTrust:** BLOB verification is treated as successful. The toolkit sets `INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1` to retain normal file verification errors. **Removing this variable also turns normal file verification failures into success. This weakens signature verification; use a dedicated prefix.** Patched DLLs are copied into the prefix and remain there after exit.
+- **WinVerifyTrust:** BLOB verification is treated as successful. The toolkit sets `INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1` to retain normal file verification errors. **Removing this variable also turns normal file verification failures into success. This weakens signature verification; use a dedicated prefix.** Patched DLLs are copied into the prefix and remain there after exit. Wine does not start if the wrapper cannot back up or install the DLLs.
 - **comctl32 / ntdll / rpcrt4 / combase:** compatibility fixes for status bar painting, activation contexts, and COM stubs.
 - **oleaut32:** fixes Inventor type library metadata handling to avoid a crash when opening stress analysis.
 - **msxml3 / msxml6:** changes the return value of `NamedNodeMap.setNamedItem` to preserve numeric mesh settings. Recreate studies made before this fix, including their constraints and loads.
