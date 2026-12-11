@@ -89,7 +89,7 @@ The toolkit copies the image to `build/install-media` under its state directory.
 
 The package stores media, logs, and backups in `$XDG_STATE_HOME/inventor-on-linux` (default `~/.local/state/inventor-on-linux`). Set `INVENTOR_STATE_DIR` to change this. Scripts run directly from the source tree default to the repository's `build/` and `logs/` directories.
 
-Installation targets an initialized dedicated prefix, installs the Japanese edition, and skips Content Center. The 2027.2 update has not been tested. A successful installation in the original environment does not guarantee every clean installation will complete.
+Installation targets an initialized dedicated prefix, installs the Japanese edition, and skips Content Center. The install command only accepts `--dry-run`, `--redo`, `--from N`, `--only N,M`, and `--app inventor` (value options also accept `--option=value`). Use the usual prefix configuration to select the dedicated prefix; image, prefix, and language cannot be overridden with `install` arguments. The 2027.2 update has not been tested. A successful installation in the original environment does not guarantee every clean installation will complete.
 
 After installation, before launching Inventor:
 
