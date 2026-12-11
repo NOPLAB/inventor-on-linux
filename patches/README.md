@@ -9,8 +9,6 @@ commit 7d4c1e4a460400798159ef8a27e2b00dece3d61f.
 
 They modify Wine and are licensed LGPL-2.1-or-later (COPYING.LIB).
 See upstream docs/arch-hyprland.md for observations and reproduction details.
-The two oleaut32-typedesc patches are from the same upstream commit and license.
-
 The following LGPL-2.1-or-later patches are backported from
 [Harvi654/winum at `944ba52`](https://github.com/Harvi654/winum/tree/944ba52a9274f481e8915d6feaf20f299e602c49/patches),
 including their Wine regression tests:
@@ -18,6 +16,10 @@ including their Wine regression tests:
 - `comctl32-statusbar-erase-background.patch` (v2): only themed v6 leaves
   backgrounds to `WM_ERASEBKGND`; unthemed v6 and v5 repaint in `WM_PAINT`.
   `SB_SETTEXT` requests erasure for both themed and unthemed v6.
+- `oleaut32-typedesc-pointee.patch` (v3): stores encoded array pointees in
+  the owning descriptor table rather than allocating them separately.
+- `oleaut32-typedesc-z-offsets.patch`: apply after `pointee` to reconstruct
+  full 32-bit offsets; the winum version adds boundary coverage.
 
 The locally authored `wintrust-bypass-verification.patch` and
 `msxml3-nodemap-return-inserted.patch` also modify Wine and are distributed under

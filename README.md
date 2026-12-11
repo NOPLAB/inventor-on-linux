@@ -116,7 +116,7 @@ The default browser is Firefox when available, otherwise `xdg-open`. `INVENTOR_B
 - **WinVerifyTrust:** BLOB verification is treated as successful. The toolkit sets `INVENTOR_WINTRUST_PRESERVE_FILE_ERRORS=1` to retain normal file verification errors. **Removing this variable also turns normal file verification failures into success. This weakens signature verification; use a dedicated prefix.** Patched DLLs are copied into the prefix and remain there after exit.
 - **comctl32:** keeps Inventor's dark status bar background on themed v6 controls without changing classic background painting.
 - **ntdll / rpcrt4 / combase:** compatibility fixes for activation contexts and COM stubs.
-- **oleaut32:** fixes Inventor type library metadata handling to avoid a crash when opening stress analysis.
+- **oleaut32:** preserves encoded array pointees without leaking descriptors, and reads full 32-bit type description offsets. This fixes type library metadata used by Design Accelerator and stress analysis.
 - **msxml3 / msxml6:** changes the return value of `NamedNodeMap.setNamedItem` to preserve numeric mesh settings. Recreate studies made before the compatibility fix, including their constraints and loads. See [patch provenance](patches/README.md).
 - **X11 window helper:** clears a stale rectangular window mask when resizing or maximizing the main window. Set `INVENTOR_WINDOW_SHAPE_FIX=0` to disable automatic startup; `pkill -x inventor-shape` stops an existing helper.
 
