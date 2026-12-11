@@ -48,8 +48,10 @@ def main(data_path, started_ns, identity_pid, licensing_pid, timeout):
     while services_alive(services):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
+            # A live service that answers late was fine with the old fixed
+            # delay; let the caller warn and continue instead of failing.
             print("Timed out waiting for Autodesk Licensing Service.", file=sys.stderr)
-            break
+            return 3
         address = listener(Path(data_path), int(started_ns))
         if address:
             try:

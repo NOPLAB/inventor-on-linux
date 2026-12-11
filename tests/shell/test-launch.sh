@@ -34,8 +34,14 @@ for ((attempt=0; attempt<100; attempt++)); do
 done
 [[ -f $data ]] || fail 'fixture did not publish the old endpoint'
 export INVENTOR_LICENSING_TIMEOUT=1
-if FAKE_NO_ENDPOINT=1 "$launcher" > "$work/timeout.log" 2>&1; then fail 'missing endpoint accepted'; fi
+# A live but silent service only delays the launch: reported, not fatal.
+touch "$INVENTOR_PREFIX/release"  # let the fake Inventor exit at once
+FAKE_LOG="$work/timeout-wine.log" FAKE_NO_ENDPOINT=1 timeout 10 "$launcher" > "$work/timeout.log" 2>&1 ||
+  fail 'readiness timeout blocked the launch'
+unlink "$INVENTOR_PREFIX/release"
 grep -Fq 'Timed out waiting for Autodesk Licensing Service' "$work/timeout.log" || fail 'readiness timeout was not diagnosed'
+grep -Fq 'Warning: starting Inventor before' "$work/timeout.log" || fail 'readiness timeout warning missing'
+grep -Fq 'C:\Program Files\Autodesk\Inventor' "$work/timeout-wine.log" || fail 'Inventor did not start after readiness timeout'
 unset INVENTOR_LICENSING_TIMEOUT
 
 mkdir -p "$INVENTOR_PREFIX/drive_c/Program Files/Common Files/Autodesk Shared/RealDWG Shared 2027"

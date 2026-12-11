@@ -87,7 +87,11 @@ readiness_pid=$!
 status=0
 wait "$readiness_pid" || status=$?
 readiness_pid=''
-if (( status != 0 )); then
+if (( status == 3 )); then
+  # The services are alive but the endpoint has not answered yet: keep the
+  # previous behaviour (start Inventor) rather than blocking sign-in.
+  printf 'Warning: starting Inventor before Autodesk Licensing Service answered; see %s/logs.\n' "$state_dir" >&2
+elif (( status != 0 )); then
   printf 'Inventor startup failed; see the runtime logs in %s/logs.\n' "$state_dir" >&2
   exit "$status"
 fi
